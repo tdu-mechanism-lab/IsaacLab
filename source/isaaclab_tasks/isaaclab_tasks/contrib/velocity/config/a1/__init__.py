@@ -72,6 +72,18 @@ for _model in (
         },
     )
 
+# scaled horse models of the morph scaling kit (reference, S and real-size R)
+for _model in ("HorseScaleRef", "HorseScaleS", "HorseScaleR"):
+    gym.register(
+        id=f"IsaacContrib-Velocity-Rough-UnitreeA1{_model}",
+        entry_point=f"{__name__}.sanitized_env:SanitizedManagerBasedRLEnv",
+        disable_env_checker=True,
+        kwargs={
+            "env_cfg_entry_point": f"{__name__}.scaled_horse_env_cfg:UnitreeA1{_model}RoughEnvCfg",
+            "rsl_rl_cfg_entry_point": f"{__name__}.scaled_horse_env_cfg:UnitreeA1{_model}PPORunnerCfg",
+        },
+    )
+
 ##
 # Single-terrain environments, defined in eval_terrain_env_cfg.py (TERRAIN_SPECS).
 # Rewards etc. are inherited from UnitreeA1RoughEnvCfg.
