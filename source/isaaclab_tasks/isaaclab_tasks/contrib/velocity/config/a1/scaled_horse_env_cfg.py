@@ -57,8 +57,10 @@ _R_EFFORT = {
     "R[L,R]_calf2_joint": 1551.42,
 }
 
-_ARMATURE_SMALL = 0.1
-"""Armature of the reference model and S [kg m^2]."""
+_ARMATURE_REF = 0.1
+"""Armature of the reference model [kg m^2], chosen for the robot (not scaled from the other models)."""
+_ARMATURE_S = 0.004 * (_S_MASS / _REF_MASS)
+"""Armature of S [kg m^2]: 0.004 scaled with ``M L^2`` like R (0.01093), so that S and R are equivalent."""
 _ARMATURE_R = 0.004 * (_R_MASS / _REF_MASS) * (_R_LEG / _REF_LEG) ** 2
 """Armature of R [kg m^2]: the 0.004 that stabilizes the headless horse, scaled with ``M L^2`` (1.505)."""
 _R_SPAWN_HEIGHT = 1.40
@@ -205,7 +207,7 @@ class UnitreeA1HorseScaleRefRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughEnvCfg):
     def __post_init__(self):
         super().__post_init__()
 
-        _set_horse(self, "horse_ref", _REF_MASS, _REF_LEG, _REF_EFFORT, _ARMATURE_SMALL)
+        _set_horse(self, "horse_ref", _REF_MASS, _REF_LEG, _REF_EFFORT, _ARMATURE_REF)
 
 
 @configclass
@@ -216,7 +218,7 @@ class UnitreeA1HorseScaleSRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughEnvCfg):
         super().__post_init__()
 
         f = (_S_MASS / _R_MASS) * (_REF_LEG / _R_LEG)
-        _set_horse(self, "horse_S", _S_MASS, _REF_LEG, {k: v * f for k, v in _R_EFFORT.items()}, _ARMATURE_SMALL)
+        _set_horse(self, "horse_S", _S_MASS, _REF_LEG, {k: v * f for k, v in _R_EFFORT.items()}, _ARMATURE_S)
         mu = _S_MASS / _REF_MASS
         _scale_mass(self, mu)
         for name in ("dof_torques_l2", "feet_torque"):
