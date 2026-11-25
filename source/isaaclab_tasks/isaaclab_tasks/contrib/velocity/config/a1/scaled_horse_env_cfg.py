@@ -124,8 +124,12 @@ def _scale_mass(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, mu: float):
     params["mass_distribution_params"] = _scaled(params["mass_distribution_params"], mu)
 
 
-def _scale_length_time(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, lam: float):
-    """Convert the length and time settings for a model ``lam`` times longer (Froude scaling, time ``sqrt(lam)``)."""
+def _scale_length_time(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, lam: float, terrain: bool = True):
+    """Convert the length and time settings for a model ``lam`` times longer (Froude scaling, time ``sqrt(lam)``).
+
+    Args:
+        terrain: Whether to scale the terrain (and the spawn spread on a terrain tile) as well.
+    """
     tau = math.sqrt(lam)
     # time
     cfg.sim.dt *= tau
@@ -138,14 +142,15 @@ def _scale_length_time(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, lam: float):
     cmd.ranges.ang_vel_z = _scaled(cmd.ranges.ang_vel_z, 1.0 / tau)
     cmd.heading_control_stiffness /= tau
     # terrain
-    gen = cfg.scene.terrain.terrain_generator
-    for obj in [gen, *gen.sub_terrains.values()]:
-        for name in _TERRAIN_LENGTHS:
-            if getattr(obj, name, None) is not None:
-                setattr(obj, name, _scaled(getattr(obj, name), lam))
-    pose = cfg.events.reset_base.params["pose_range"]
-    for axis in ("x", "y"):
-        pose[axis] = _scaled(pose[axis], lam)
+    if terrain:
+        gen = cfg.scene.terrain.terrain_generator
+        for obj in [gen, *gen.sub_terrains.values()]:
+            for name in _TERRAIN_LENGTHS:
+                if getattr(obj, name, None) is not None:
+                    setattr(obj, name, _scaled(getattr(obj, name), lam))
+        pose = cfg.events.reset_base.params["pose_range"]
+        for axis in ("x", "y"):
+            pose[axis] = _scaled(pose[axis], lam)
     # height scan: same rays over a larger area
     pattern = cfg.scene.height_scanner.pattern_cfg
     pattern.size = _scaled(pattern.size, lam)
@@ -270,6 +275,22 @@ class UnitreeA1HorseScaleRRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughEnvCfg):
 
 
 @configclass
+class UnitreeA1HorseScaleRStdTerrainRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughEnvCfg):
+    """Real-size model R on the usual terrain: the task of :class:`UnitreeA1HorseScaleRRoughEnvCfg` without scaling
+    the terrain (steps, boxes and roughness keep their sizes, so they are 2.678 times smaller relative to R)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        mu, lam = _R_MASS / _REF_MASS, _R_LEG / _REF_LEG
+        _set_horse(self, "horse_R", _R_MASS, _R_LEG, dict(_R_EFFORT), _ARMATURE_R)
+        self.scene.robot.init_state = replace(self.scene.robot.init_state, pos=(0.0, 0.0, _R_SPAWN_HEIGHT))
+        _scale_mass(self, mu)
+        _scale_length_time(self, lam, terrain=False)
+        _scale_rewards(self, mu, lam)
+
+
+@configclass
 class UnitreeA1HorseScaleRefPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_ref"
 
@@ -292,3 +313,8 @@ class UnitreeA1HorseScaleSStrongPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunner
 @configclass
 class UnitreeA1HorseScaleRPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_r"
+
+
+@configclass
+class UnitreeA1HorseScaleRStdTerrainPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_r_stdterrain"
