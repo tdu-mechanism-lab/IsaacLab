@@ -226,6 +226,35 @@ class UnitreeA1HorseScaleSRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughEnvCfg):
 
 
 @configclass
+class UnitreeA1HorseScaleSArmRefRoughEnvCfg(UnitreeA1HorseScaleSRoughEnvCfg):
+    """Diagnostic variant of S: the armature of the reference model in dimensionless terms (0.1 x 2.733 = 0.273).
+
+    S differs from the reference model, which learns to walk, in its relative strength and its armature. This
+    variant keeps the strength of S and takes the armature of the reference model.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        self.scene.robot.actuators["base_legs"].armature = _ARMATURE_REF * (_S_MASS / _REF_MASS)
+
+
+@configclass
+class UnitreeA1HorseScaleSStrongRoughEnvCfg(UnitreeA1HorseScaleSRoughEnvCfg):
+    """Diagnostic variant of S: the strength of the reference model in dimensionless terms (33.5 x 2.733 = 91.6 N m).
+
+    Keeps the armature of S and gives every joint the torque limit of the reference model, scaled with ``M g L``.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        effort = _REF_EFFORT * (_S_MASS / _REF_MASS)
+        self.scene.robot.actuators["base_legs"].actuator_effort_limit = effort
+        self.scene.robot.actuators["base_legs"].saturation_effort = effort
+
+
+@configclass
 class UnitreeA1HorseScaleRRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughEnvCfg):
     """Real-size model R (``horse_R``): 702 kg, fore leg 1.071 m, with the task converted to its size."""
 
@@ -248,6 +277,16 @@ class UnitreeA1HorseScaleRefPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg)
 @configclass
 class UnitreeA1HorseScaleSPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_s"
+
+
+@configclass
+class UnitreeA1HorseScaleSArmRefPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_s_armref"
+
+
+@configclass
+class UnitreeA1HorseScaleSStrongPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_s_strong"
 
 
 @configclass
