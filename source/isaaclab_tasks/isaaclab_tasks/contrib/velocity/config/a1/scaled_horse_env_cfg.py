@@ -291,6 +291,22 @@ class UnitreeA1HorseScaleRStdTerrainRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughE
 
 
 @configclass
+class UnitreeA1HorseScaleRStrongStdTerrainRoughEnvCfg(UnitreeA1HorseScaleRStdTerrainRoughEnvCfg):
+    """R on the usual terrain with the strength of the reference model (33.5 x 52.47 x 2.678 = 4706 N m).
+
+    The torque limits of ``horse_R`` (measured peak joint moments) are 0.39 times the reference model in units of
+    ``M g L``, and S with those limits learns to stand still; S with the strength of the reference model walks.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        effort = _REF_EFFORT * (_R_MASS / _REF_MASS) * (_R_LEG / _REF_LEG)
+        self.scene.robot.actuators["base_legs"].actuator_effort_limit = effort
+        self.scene.robot.actuators["base_legs"].saturation_effort = effort
+
+
+@configclass
 class UnitreeA1HorseScaleRefPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_ref"
 
@@ -318,3 +334,8 @@ class UnitreeA1HorseScaleRPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
 @configclass
 class UnitreeA1HorseScaleRStdTerrainPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_r_stdterrain"
+
+
+@configclass
+class UnitreeA1HorseScaleRStrongStdTerrainPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_r_strong_stdterrain"

@@ -73,7 +73,15 @@ for _model in (
     )
 
 # scaled horse models of the morph scaling kit (reference, S and real-size R)
-for _model in ("HorseScaleRef", "HorseScaleS", "HorseScaleR", "HorseScaleSArmRef", "HorseScaleSStrong", "HorseScaleRStdTerrain"):
+for _model in (
+    "HorseScaleRef",
+    "HorseScaleS",
+    "HorseScaleR",
+    "HorseScaleSArmRef",
+    "HorseScaleSStrong",
+    "HorseScaleRStdTerrain",
+    "HorseScaleRStrongStdTerrain",
+):
     gym.register(
         id=f"IsaacContrib-Velocity-Rough-UnitreeA1{_model}",
         entry_point=f"{__name__}.sanitized_env:SanitizedManagerBasedRLEnv",
