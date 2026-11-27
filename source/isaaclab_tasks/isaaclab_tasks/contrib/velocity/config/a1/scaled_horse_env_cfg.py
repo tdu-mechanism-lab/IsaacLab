@@ -57,8 +57,12 @@ _R_EFFORT = {
     "R[L,R]_calf2_joint": 1551.42,
 }
 
-_ARMATURE_REF = 0.1
-"""Armature of the reference model [kg m^2], chosen for the robot (not scaled from the other models)."""
+_ARMATURE_REF = 0.004
+"""Armature of the reference model [kg m^2]: the 0.004 that stabilizes the headless horse (the kit value), so that
+the reference model and S differ only in the torque limits."""
+_ARMATURE_REF_ROBOT = 0.1
+"""Armature of the reference model in the first trainings [kg m^2], chosen for the robot (kept for the diagnostic
+variant :class:`UnitreeA1HorseScaleSArmRefRoughEnvCfg`)."""
 _ARMATURE_S = 0.004 * (_S_MASS / _REF_MASS)
 """Armature of S [kg m^2]: 0.004 scaled with ``M L^2`` like R (0.01093), so that S and R are equivalent."""
 _ARMATURE_R = 0.004 * (_R_MASS / _REF_MASS) * (_R_LEG / _REF_LEG) ** 2
@@ -158,8 +162,15 @@ def _scale_length_time(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, lam: float, t
     scan = cfg.observations.policy.height_scan
     scan.params["offset"] = 0.5 * lam
     scan.clip = _scaled(scan.clip, lam)
-    # observation noise
+    # observations: scaled back to the units of the reference model, so that the policy sees the same inputs in
+    # similar motions (noise and clip act before the scale, in the units of the model)
     obs = cfg.observations.policy
+    obs.base_lin_vel.scale = 1.0 / tau
+    obs.base_ang_vel.scale = tau
+    obs.velocity_commands.scale = (1.0 / tau, 1.0 / tau, tau)
+    obs.joint_vel.scale = tau
+    obs.height_scan.scale = 1.0 / lam
+    # observation noise
     for term, factor in (
         ("base_lin_vel", tau),
         ("base_ang_vel", 1.0 / tau),
@@ -241,7 +252,7 @@ class UnitreeA1HorseScaleSArmRefRoughEnvCfg(UnitreeA1HorseScaleSRoughEnvCfg):
     def __post_init__(self):
         super().__post_init__()
 
-        self.scene.robot.actuators["base_legs"].armature = _ARMATURE_REF * (_S_MASS / _REF_MASS)
+        self.scene.robot.actuators["base_legs"].armature = _ARMATURE_REF_ROBOT * (_S_MASS / _REF_MASS)
 
 
 @configclass
@@ -307,6 +318,22 @@ class UnitreeA1HorseScaleRStrongStdTerrainRoughEnvCfg(UnitreeA1HorseScaleRStdTer
 
 
 @configclass
+class UnitreeA1HorseScaleRStrongRoughEnvCfg(UnitreeA1HorseScaleRRoughEnvCfg):
+    """R with the strength of the reference model (4706 N m) and the task converted to its size, terrain included.
+
+    The whole task is similar to the reference model with the strength of the reference model, so the motion in
+    dimensionless terms should match that of :class:`UnitreeA1HorseScaleSStrongRoughEnvCfg`.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        effort = _REF_EFFORT * (_R_MASS / _REF_MASS) * (_R_LEG / _REF_LEG)
+        self.scene.robot.actuators["base_legs"].actuator_effort_limit = effort
+        self.scene.robot.actuators["base_legs"].saturation_effort = effort
+
+
+@configclass
 class UnitreeA1HorseScaleRefPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_ref"
 
@@ -339,3 +366,8 @@ class UnitreeA1HorseScaleRStdTerrainPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORu
 @configclass
 class UnitreeA1HorseScaleRStrongStdTerrainPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_r_strong_stdterrain"
+
+
+@configclass
+class UnitreeA1HorseScaleRStrongPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_r_strong"
