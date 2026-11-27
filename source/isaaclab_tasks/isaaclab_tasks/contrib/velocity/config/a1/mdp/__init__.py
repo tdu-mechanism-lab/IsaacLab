@@ -10,6 +10,7 @@ from .rewards import (
     feet_clearance,
     feet_clearance_swing,
     hip_inward_l2,
+    hip_splay_l2,
     joint_torques_weighted,
 )
 from .terminations import physics_diverged
@@ -19,6 +20,7 @@ __all__ = [
     "feet_clearance",
     "feet_clearance_swing",
     "hip_inward_l2",
+    "hip_splay_l2",
     "joint_torques_weighted",
     "physics_diverged",
 ]

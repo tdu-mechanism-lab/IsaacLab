@@ -28,8 +28,11 @@ import math
 import os
 
 from isaaclab.actuators import DCMotorCfg
+from isaaclab.managers import RewardTermCfg as RewTerm
+from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass, replace
 
+from . import mdp
 from .legged_model_env_cfg import UnitreeA1HorseNoheadLimitsPPORunnerCfg, UnitreeA1HorseNoheadLimitsRoughEnvCfg
 
 _USD_DIR = os.environ.get("ISAACLAB_HORSE_SCALE_USD_DIR", "/home/t-yajima/ダウンロード/horse_scale/usd")
@@ -216,6 +219,25 @@ def _scale_rewards(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, mu: float, lam: f
     r.feet_air_time.params["threshold"] *= tau
 
 
+_HIP_SPLAY_WEIGHT = -5.0
+"""Weight of the hip splay penalty for a model with the time of the reference model (provisional)."""
+
+
+def _add_hip_splay(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, lam: float = 1.0):
+    """Add the hip splay penalty (:func:`mdp.hip_splay_l2`): outward beyond 0.05 rad twice as strong as inward beyond
+    0.1 rad. The term is dimensionless, so its weight is divided by the time factor ``sqrt(lam)``."""
+    cfg.rewards.hip_splay = RewTerm(
+        func=mdp.hip_splay_l2,
+        weight=_HIP_SPLAY_WEIGHT / math.sqrt(lam),
+        params={
+            "asset_cfg": SceneEntityCfg("robot", joint_names=".*_hip_joint"),
+            "outward_threshold": 0.05,
+            "inward_threshold": 0.1,
+            "outward_scale": 2.0,
+        },
+    )
+
+
 @configclass
 class UnitreeA1HorseScaleRefRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughEnvCfg):
     """Reference model (``horse_ref``): the headless horse task with the Kubo mass distribution."""
@@ -334,6 +356,58 @@ class UnitreeA1HorseScaleRStrongRoughEnvCfg(UnitreeA1HorseScaleRRoughEnvCfg):
 
 
 @configclass
+class UnitreeA1HorseScaleRefHipRoughEnvCfg(UnitreeA1HorseScaleRefRoughEnvCfg):
+    """Reference model, with the hip splay penalty.
+
+    The policies trained without it pressed the hips against their outward limits.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_hip_splay(self, 1.0)
+
+
+@configclass
+class UnitreeA1HorseScaleSStrongHipRoughEnvCfg(UnitreeA1HorseScaleSStrongRoughEnvCfg):
+    """S with the strength of the reference model, with the hip splay penalty.
+
+    The policies trained without it pressed the hips against their outward limits.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_hip_splay(self, 1.0)
+
+
+@configclass
+class UnitreeA1HorseScaleRStrongStdTerrainHipRoughEnvCfg(UnitreeA1HorseScaleRStrongStdTerrainRoughEnvCfg):
+    """R with the strength of the reference model on the usual terrain, with the hip splay penalty.
+
+    The policies trained without it pressed the hips against their outward limits.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_hip_splay(self, _R_LEG / _REF_LEG)
+
+
+@configclass
+class UnitreeA1HorseScaleRStrongHipRoughEnvCfg(UnitreeA1HorseScaleRStrongRoughEnvCfg):
+    """R with the strength of the reference model on the scaled terrain, with the hip splay penalty.
+
+    The policies trained without it pressed the hips against their outward limits.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_hip_splay(self, _R_LEG / _REF_LEG)
+
+
+@configclass
 class UnitreeA1HorseScaleRefPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_ref"
 
@@ -371,3 +445,23 @@ class UnitreeA1HorseScaleRStrongStdTerrainPPORunnerCfg(UnitreeA1HorseNoheadLimit
 @configclass
 class UnitreeA1HorseScaleRStrongPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_r_strong"
+
+
+@configclass
+class UnitreeA1HorseScaleRefHipPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_ref_hip"
+
+
+@configclass
+class UnitreeA1HorseScaleSStrongHipPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_s_strong_hip"
+
+
+@configclass
+class UnitreeA1HorseScaleRStrongStdTerrainHipPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_r_strong_stdterrain_hip"
+
+
+@configclass
+class UnitreeA1HorseScaleRStrongHipPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_r_strong_hip"

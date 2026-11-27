@@ -99,3 +99,34 @@ def hip_inward_l2(env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg, threshold: 
     )
     excess = torch.clamp(joint_pos * inward_sign - threshold, min=0.0)
     return torch.sum(torch.square(excess), dim=1)
+
+
+def hip_splay_l2(
+    env: ManagerBasedRLEnv,
+    asset_cfg: SceneEntityCfg,
+    outward_threshold: float = 0.05,
+    inward_threshold: float = 0.1,
+    outward_scale: float = 2.0,
+) -> torch.Tensor:
+    """Penalize hip joints that tilt the legs outward or inward beyond a threshold (L2 squared kernel).
+
+    The outward tilt is penalized from a smaller angle and ``outward_scale`` times more strongly, so that the legs
+    are kept under the body without pushing them into an inward tilt. The sign convention follows
+    :func:`hip_inward_l2`: a leg tilts outward at a positive hip angle on the left side and a negative one on the
+    right side.
+
+    Args:
+        outward_threshold: Outward hip angle [rad] that is not penalized.
+        inward_threshold: Inward hip angle [rad] that is not penalized.
+        outward_scale: Factor of the outward excess relative to the inward one.
+    """
+    asset: Articulation = env.scene[asset_cfg.name]
+    joint_pos = asset.data.joint_pos.torch[:, asset_cfg.joint_ids]
+    joint_names = [asset.joint_names[i] for i in asset_cfg.joint_ids]
+    inward_sign = torch.tensor(
+        [1.0 if name[1] == "R" else -1.0 for name in joint_names], device=joint_pos.device, dtype=joint_pos.dtype
+    )
+    inward = joint_pos * inward_sign
+    outward_excess = torch.clamp(-inward - outward_threshold, min=0.0)
+    inward_excess = torch.clamp(inward - inward_threshold, min=0.0)
+    return torch.sum(outward_scale * torch.square(outward_excess) + torch.square(inward_excess), dim=1)
