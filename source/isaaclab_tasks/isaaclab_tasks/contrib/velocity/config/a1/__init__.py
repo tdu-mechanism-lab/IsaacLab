@@ -86,6 +86,8 @@ for _model in (
     "HorseScaleSStrongHip",
     "HorseScaleRStrongStdTerrainHip",
     "HorseScaleRStrongHip",
+    "HorseScaleRefHipSafe",
+    "HorseScaleSStrongHipSafe",
 ):
     gym.register(
         id=f"IsaacContrib-Velocity-Rough-UnitreeA1{_model}",

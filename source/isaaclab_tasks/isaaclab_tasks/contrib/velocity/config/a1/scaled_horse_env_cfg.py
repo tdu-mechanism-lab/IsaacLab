@@ -28,6 +28,7 @@ import math
 import os
 
 from isaaclab.actuators import DCMotorCfg
+from isaaclab.envs.mdp import is_terminated
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass, replace
@@ -238,6 +239,28 @@ def _add_hip_splay(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, lam: float = 1.0)
     )
 
 
+_GUARD_CMD_X_MAX = 1.5
+"""Upper bound of the forward command [m/s] with the fall guard, for a model with the time of the reference model.
+
+The hip-penalty policies track 0.5 to 1.5 m/s on flat ground without falling and fall within about a second at
+2.0 m/s."""
+
+_FALL_PENALTY = 10.0
+"""Reward lost per fall with the fall guard, about 4 s of the walking reward rate (provisional)."""
+
+
+def _add_fall_guard(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg):
+    """Cap the forward command at :data:`_GUARD_CMD_X_MAX` and penalize each fall by :data:`_FALL_PENALTY`.
+
+    For models with the time of the reference model. The reward manager multiplies the weight by the step time, so
+    the weight is the penalty divided by it, and the step reward bound is raised so the penalty is not clipped.
+    """
+    cmd = cfg.commands.base_velocity
+    cmd.ranges.lin_vel_x = (cmd.ranges.lin_vel_x[0], min(cmd.ranges.lin_vel_x[1], _GUARD_CMD_X_MAX))
+    cfg.rewards.termination_penalty = RewTerm(func=is_terminated, weight=-_FALL_PENALTY / (cfg.sim.dt * cfg.decimation))
+    cfg.step_reward_clip = max(cfg.step_reward_clip, 2.0 * _FALL_PENALTY)
+
+
 @configclass
 class UnitreeA1HorseScaleRefRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughEnvCfg):
     """Reference model (``horse_ref``): the headless horse task with the Kubo mass distribution."""
@@ -408,6 +431,44 @@ class UnitreeA1HorseScaleRStrongHipRoughEnvCfg(UnitreeA1HorseScaleRStrongRoughEn
 
 
 @configclass
+class UnitreeA1HorseScaleRefHipSafeRoughEnvCfg(UnitreeA1HorseScaleRefHipRoughEnvCfg):
+    """Reference model with the hip splay penalty and the fall guard (:func:`_add_fall_guard`).
+
+    The hip-penalty policies fell forward at the commands above 1.5 m/s, which are about a fifth of the training
+    commands, and nothing penalized the falls.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_fall_guard(self)
+
+    def play_mode(self):
+        """Straight-line walking at the highest training command."""
+        super().play_mode()
+        self.commands.base_velocity.ranges.lin_vel_x = (_GUARD_CMD_X_MAX, _GUARD_CMD_X_MAX)
+
+
+@configclass
+class UnitreeA1HorseScaleSStrongHipSafeRoughEnvCfg(UnitreeA1HorseScaleSStrongHipRoughEnvCfg):
+    """S with the strength of the reference model, the hip splay penalty and the fall guard (:func:`_add_fall_guard`).
+
+    The hip-penalty policies fell forward at the commands above 1.5 m/s, which are about a fifth of the training
+    commands, and nothing penalized the falls.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_fall_guard(self)
+
+    def play_mode(self):
+        """Straight-line walking at the highest training command."""
+        super().play_mode()
+        self.commands.base_velocity.ranges.lin_vel_x = (_GUARD_CMD_X_MAX, _GUARD_CMD_X_MAX)
+
+
+@configclass
 class UnitreeA1HorseScaleRefPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_ref"
 
@@ -465,3 +526,13 @@ class UnitreeA1HorseScaleRStrongStdTerrainHipPPORunnerCfg(UnitreeA1HorseNoheadLi
 @configclass
 class UnitreeA1HorseScaleRStrongHipPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_r_strong_hip"
+
+
+@configclass
+class UnitreeA1HorseScaleRefHipSafePPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_ref_hip_safe"
+
+
+@configclass
+class UnitreeA1HorseScaleSStrongHipSafePPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_s_strong_hip_safe"
