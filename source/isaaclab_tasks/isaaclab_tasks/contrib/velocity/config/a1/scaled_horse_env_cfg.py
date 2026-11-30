@@ -248,17 +248,23 @@ The hip-penalty policies track 0.5 to 1.5 m/s on flat ground without falling and
 _FALL_PENALTY = 10.0
 """Reward lost per fall with the fall guard, about 4 s of the walking reward rate (provisional)."""
 
+_SOFT_FALL_PENALTY = 4.0
+"""Weaker fall penalty, that of the G1 and Cassie velocity tasks (weight -200 at a 0.02 s step).
 
-def _add_fall_guard(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg):
-    """Cap the forward command at :data:`_GUARD_CMD_X_MAX` and penalize each fall by :data:`_FALL_PENALTY`.
+With :data:`_FALL_PENALTY` the reference model and S stopped falling but tracked the commands at half the rate of the
+runs without the guard, and their terrain level fell to zero within 700 iterations."""
+
+
+def _add_fall_guard(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, penalty: float = _FALL_PENALTY):
+    """Cap the forward command at :data:`_GUARD_CMD_X_MAX` and penalize each fall by ``penalty``.
 
     For models with the time of the reference model. The reward manager multiplies the weight by the step time, so
     the weight is the penalty divided by it, and the step reward bound is raised so the penalty is not clipped.
     """
     cmd = cfg.commands.base_velocity
     cmd.ranges.lin_vel_x = (cmd.ranges.lin_vel_x[0], min(cmd.ranges.lin_vel_x[1], _GUARD_CMD_X_MAX))
-    cfg.rewards.termination_penalty = RewTerm(func=is_terminated, weight=-_FALL_PENALTY / (cfg.sim.dt * cfg.decimation))
-    cfg.step_reward_clip = max(cfg.step_reward_clip, 2.0 * _FALL_PENALTY)
+    cfg.rewards.termination_penalty = RewTerm(func=is_terminated, weight=-penalty / (cfg.sim.dt * cfg.decimation))
+    cfg.step_reward_clip = max(cfg.step_reward_clip, 2.0 * penalty)
 
 
 @configclass
@@ -469,6 +475,27 @@ class UnitreeA1HorseScaleSStrongHipSafeRoughEnvCfg(UnitreeA1HorseScaleSStrongHip
 
 
 @configclass
+class UnitreeA1HorseScaleRefHipSoftRoughEnvCfg(UnitreeA1HorseScaleRefHipSafeRoughEnvCfg):
+    """Reference model with the hip splay penalty, the capped command and the weaker fall penalty."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_fall_guard(self, _SOFT_FALL_PENALTY)
+
+
+@configclass
+class UnitreeA1HorseScaleSStrongHipSoftRoughEnvCfg(UnitreeA1HorseScaleSStrongHipSafeRoughEnvCfg):
+    """S with the strength of the reference model, the hip splay penalty, the capped command and the weaker fall
+    penalty."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_fall_guard(self, _SOFT_FALL_PENALTY)
+
+
+@configclass
 class UnitreeA1HorseScaleRefPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_ref"
 
@@ -536,3 +563,13 @@ class UnitreeA1HorseScaleRefHipSafePPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORun
 @configclass
 class UnitreeA1HorseScaleSStrongHipSafePPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_s_strong_hip_safe"
+
+
+@configclass
+class UnitreeA1HorseScaleRefHipSoftPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_ref_hip_soft"
+
+
+@configclass
+class UnitreeA1HorseScaleSStrongHipSoftPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_s_strong_hip_soft"
