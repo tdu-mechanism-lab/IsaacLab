@@ -33,6 +33,8 @@ from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass, replace
 
+from isaaclab_tasks.contrib.velocity.config.spot.mdp.rewards import GaitReward
+
 from . import mdp
 from .legged_model_env_cfg import UnitreeA1HorseNoheadLimitsPPORunnerCfg, UnitreeA1HorseNoheadLimitsRoughEnvCfg
 
@@ -495,6 +497,52 @@ class UnitreeA1HorseScaleSStrongHipSoftRoughEnvCfg(UnitreeA1HorseScaleSStrongHip
         _add_fall_guard(self, _SOFT_FALL_PENALTY)
 
 
+_GAIT_WEIGHT = 2.0
+"""Weight of the trot reward (Spot's :class:`GaitReward`, at most 1 per second) (provisional)."""
+
+_WEAK_HIP_SPLAY_WEIGHT = -2.0
+"""Weaker hip splay penalty weight (provisional)."""
+
+
+@configclass
+class UnitreeA1HorseScaleSStrongHipSoftGaitRoughEnvCfg(UnitreeA1HorseScaleSStrongHipSoftRoughEnvCfg):
+    """:class:`UnitreeA1HorseScaleSStrongHipSoftRoughEnvCfg` with a trot reward.
+
+    With the hip splay penalty the policies walked on one diagonal pair of feet and kept the other pair in the air.
+    Spot's gait reward rewards the feet of each diagonal pair for touching down together and the two pairs for
+    alternating.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        self.rewards.gait = RewTerm(
+            func=GaitReward,
+            weight=_GAIT_WEIGHT,
+            params={
+                "std": 0.1,
+                "max_err": 0.2,
+                "velocity_threshold": 0.5,
+                "synced_feet_pair_names": (("FL_foot", "RR_foot"), ("FR_foot", "RL_foot")),
+                "asset_cfg": SceneEntityCfg("robot"),
+                "sensor_cfg": SceneEntityCfg("contact_forces"),
+            },
+        )
+
+
+@configclass
+class UnitreeA1HorseScaleSStrongHipSoftWeakRoughEnvCfg(UnitreeA1HorseScaleSStrongHipSoftRoughEnvCfg):
+    """:class:`UnitreeA1HorseScaleSStrongHipSoftRoughEnvCfg` with a weaker hip splay penalty.
+
+    The diagonal two-leg gait appeared only in the runs with the hip splay penalty.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        self.rewards.hip_splay.weight = _WEAK_HIP_SPLAY_WEIGHT
+
+
 @configclass
 class UnitreeA1HorseScaleRefPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_ref"
@@ -573,3 +621,13 @@ class UnitreeA1HorseScaleRefHipSoftPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORun
 @configclass
 class UnitreeA1HorseScaleSStrongHipSoftPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_s_strong_hip_soft"
+
+
+@configclass
+class UnitreeA1HorseScaleSStrongHipSoftGaitPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_s_strong_hip_soft_gait"
+
+
+@configclass
+class UnitreeA1HorseScaleSStrongHipSoftWeakPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_s_strong_hip_soft_weak"
