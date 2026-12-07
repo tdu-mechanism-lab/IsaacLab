@@ -135,6 +135,40 @@ class UnitreeA1DogScaleRRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughEnvCfg):
         _scale_rewards(self, mu, lam)
 
 
+def _set_ref_strength(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, mass: float, leg: float):
+    """Give every joint the torque limit of the reference model, scaled with ``M g L``."""
+    effort = _REF_EFFORT * (mass / _REF_MASS) * (leg / _REF_LEG)
+    cfg.scene.robot.actuators["base_legs"].actuator_effort_limit = effort
+    cfg.scene.robot.actuators["base_legs"].saturation_effort = effort
+
+
+@configclass
+class UnitreeA1DogScaleSStrongRoughEnvCfg(UnitreeA1DogScaleSRoughEnvCfg):
+    """S with the strength of the reference model in dimensionless terms (33.5 x 3.596 = 120.5 N m at every joint).
+
+    The same torque limits as the ``Strong`` tasks of the scaled horse, for comparing the two species.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _set_ref_strength(self, _S_MASS, _REF_LEG)
+
+
+@configclass
+class UnitreeA1DogScaleRStrongRoughEnvCfg(UnitreeA1DogScaleRRoughEnvCfg):
+    """R with the strength of the reference model in dimensionless terms (33.5 x 1.031 x 0.659 = 22.8 N m at every
+    joint).
+
+    The same torque limits as the ``Strong`` tasks of the scaled horse, for comparing the two species.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _set_ref_strength(self, _R_MASS, _R_LEG)
+
+
 @configclass
 class UnitreeA1DogScaleRefPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_dog_scale_ref"
@@ -148,3 +182,13 @@ class UnitreeA1DogScaleSPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
 @configclass
 class UnitreeA1DogScaleRPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_dog_scale_r"
+
+
+@configclass
+class UnitreeA1DogScaleSStrongPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_dog_scale_s_strong"
+
+
+@configclass
+class UnitreeA1DogScaleRStrongPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_dog_scale_r_strong"
