@@ -1,0 +1,150 @@
+# Copyright (c) 2022-2026, The Isaac Lab Project Developers (https://github.com/isaac-sim/IsaacLab/blob/main/CONTRIBUTORS.md).
+# All rights reserved.
+#
+# SPDX-License-Identifier: BSD-3-Clause
+
+"""Velocity-tracking environments for the scaled dog models of the morph scaling kit (``dog_model``).
+
+* ``dog_ref``: the headless dog built from the model of Stark et al. (2021), 13.38 kg, fore leg 0.4 m, A1 actuators.
+* ``dog_S``: the same shape, 48.12 kg: the real dog scaled up to a 0.4 m fore leg at constant density.
+* ``dog_R``: the real dog (beagle, 13.8 kg, fore leg 0.264 m).
+
+The tasks are those of the scaled horse models (:mod:`.scaled_horse_env_cfg`) with the dog assets: the same rewards,
+terminations and conversions of the settings that carry a mass, length or time dimension. The actuator parameters
+are those of the kit (``dog_model/report.md``, ``params.json``): the gains, the joint velocity limit and the
+armature keep their dimensionless values, and the per-joint torque limits of R come from the muscle data of
+Williams et al. (2008). The default pose is the pose of the source model (``dog_model/README.md``), in the joint
+convention of the URDF (0 = straight leg).
+
+The URDFs are converted to USD with the Isaac Sim URDF importer (floating base); ``<model>_fixed.usda`` gives the
+massless ``base_link`` a small mass. Override the asset folder with the ``ISAACLAB_DOG_SCALE_USD_DIR`` environment
+variable.
+"""
+
+import math
+import os
+
+from isaaclab.actuators import DCMotorCfg
+from isaaclab.utils import configclass, replace
+
+from .legged_model_env_cfg import UnitreeA1HorseNoheadLimitsPPORunnerCfg, UnitreeA1HorseNoheadLimitsRoughEnvCfg
+from .scaled_horse_env_cfg import _scale_length_time, _scale_mass, _scale_rewards
+
+_USD_DIR = os.environ.get("ISAACLAB_DOG_SCALE_USD_DIR", "/home/t-yajima/ダウンロード/dog_model/usd")
+
+# reference model (the anchor of the scaling)
+_REF_MASS = 13.381004000379999
+_REF_LEG = 0.4
+_REF_STIFFNESS = 25.0
+_REF_DAMPING = 0.5
+_REF_VELOCITY_LIMIT = 21.0
+_REF_EFFORT = 33.5
+_REF_ARMATURE = 0.01
+# S and R
+_S_MASS = 48.12086980031521
+_R_MASS = 13.8
+_R_LEG = 0.26378
+
+# per-joint torque limits of R [N m] (muscle moments of Williams et al. 2008; the hip abduction from the torque law)
+_R_EFFORT = {
+    ".*_hip_joint": 22.55,
+    "F[L,R]_thigh_joint": 44.574,
+    "F[L,R]_calf_joint": 29.946,
+    "F[L,R]_calf2_joint": 15.732,
+    "R[L,R]_thigh_joint": 71.208,
+    "R[L,R]_calf_joint": 44.712,
+    "R[L,R]_calf2_joint": 36.846,
+}
+
+_JOINT_POS = {
+    ".*_hip_joint": 0.0,
+    "F[L,R]_thigh_joint": math.radians(45.0),
+    "F[L,R]_calf_joint": -math.radians(180.0 - 130.3),
+    "F[L,R]_calf2_joint": -0.6178,
+    "R[L,R]_thigh_joint": -math.radians(12.7),
+    "R[L,R]_calf_joint": math.radians(180.0 - 146.3),
+    "R[L,R]_calf2_joint": -math.radians(180.0 - 119.7),
+}
+"""Default pose [rad]: the pose of the source model. Upper arm 45.0 deg behind the vertical, elbow 130.3 deg, carpus
+at its extension limit (35.4 deg of hyperextension), thigh 12.7 deg ahead of the vertical, stifle 146.3 deg and
+tarsus 119.7 deg."""
+
+_REF_SPAWN_HEIGHT = 0.47
+"""Spawn height of the reference model and S [m]. In the default pose the foot bottoms are 0.44 m below the root."""
+
+
+def _set_dog(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, model: str, mass: float, leg: float, effort):
+    """Use the ``model`` asset with the kit's actuator parameters for a model of ``mass`` and fore leg ``leg``."""
+    mu, lam = mass / _REF_MASS, leg / _REF_LEG
+    tau = math.sqrt(lam)
+    velocity_limit = _REF_VELOCITY_LIMIT / tau
+    robot = cfg.scene.robot
+    robot.spawn = replace(robot.spawn, usd_path=f"{_USD_DIR}/{model}/{model}/{model}_fixed.usda")
+    robot.init_state = replace(robot.init_state, pos=(0.0, 0.0, _REF_SPAWN_HEIGHT * lam), joint_pos=dict(_JOINT_POS))
+    robot.actuators = {
+        "base_legs": DCMotorCfg(
+            joint_names_expr=[".*_hip_joint", ".*_thigh_joint", ".*_calf_joint", ".*_calf2_joint"],
+            actuator_effort_limit=effort,
+            saturation_effort=effort,
+            actuator_velocity_limit=velocity_limit,
+            joint_velocity_limit=velocity_limit,
+            stiffness=_REF_STIFFNESS * mu * lam,
+            damping=_REF_DAMPING * mu * lam * tau,
+            friction=0.0,
+            armature=_REF_ARMATURE * mu * lam * lam,
+        )
+    }
+
+
+@configclass
+class UnitreeA1DogScaleRefRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughEnvCfg):
+    """Reference model (``dog_ref``): the headless horse task with the dog asset and pose."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _set_dog(self, "dog_ref", _REF_MASS, _REF_LEG, _REF_EFFORT)
+
+
+@configclass
+class UnitreeA1DogScaleSRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughEnvCfg):
+    """0.4 m model S (``dog_S``): the shape of the reference model, 3.596 times its mass, scaled actuators."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        f = (_S_MASS / _R_MASS) * (_REF_LEG / _R_LEG)
+        _set_dog(self, "dog_S", _S_MASS, _REF_LEG, {k: v * f for k, v in _R_EFFORT.items()})
+        mu = _S_MASS / _REF_MASS
+        _scale_mass(self, mu)
+        for name in ("dof_torques_l2", "feet_torque"):
+            getattr(self.rewards, name).weight /= mu * mu
+
+
+@configclass
+class UnitreeA1DogScaleRRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughEnvCfg):
+    """Real-size model R (``dog_R``): 13.8 kg, fore leg 0.264 m, with the task converted to its size."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        mu, lam = _R_MASS / _REF_MASS, _R_LEG / _REF_LEG
+        _set_dog(self, "dog_R", _R_MASS, _R_LEG, dict(_R_EFFORT))
+        _scale_mass(self, mu)
+        _scale_length_time(self, lam)
+        _scale_rewards(self, mu, lam)
+
+
+@configclass
+class UnitreeA1DogScaleRefPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_dog_scale_ref"
+
+
+@configclass
+class UnitreeA1DogScaleSPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_dog_scale_s"
+
+
+@configclass
+class UnitreeA1DogScaleRPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_dog_scale_r"
