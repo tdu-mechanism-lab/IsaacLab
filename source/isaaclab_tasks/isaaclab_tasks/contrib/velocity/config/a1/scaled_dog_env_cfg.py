@@ -24,7 +24,10 @@ variable.
 import math
 import os
 
+import isaaclab.envs.mdp as base_mdp
 from isaaclab.actuators import DCMotorCfg
+from isaaclab.managers import EventTermCfg as EventTerm
+from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass, replace
 
 from .legged_model_env_cfg import UnitreeA1HorseNoheadLimitsPPORunnerCfg, UnitreeA1HorseNoheadLimitsRoughEnvCfg
@@ -169,6 +172,68 @@ class UnitreeA1DogScaleRStrongRoughEnvCfg(UnitreeA1DogScaleRRoughEnvCfg):
         _set_ref_strength(self, _R_MASS, _R_LEG)
 
 
+_WIDE_REAR_THIGH_UPPER = 0.35
+"""Widened extension limit of the rear thigh joints [rad] (provisional): the thigh 20 deg behind the vertical."""
+_WIDE_REAR_CALF_LOWER = 0.2
+"""Widened extension limit of the rear calf joints [rad] (provisional): 22 deg beyond the default pose."""
+_WIDE_FRONT_CALF2_POS = -0.44
+"""Default angle of the front calf2 joints with the widened limits [rad] (provisional): 10 deg inside the extension
+limit, and inside the soft limit of -0.485 rad."""
+_LIMIT_PENALTY_WEIGHT = -2.0
+"""Weight of the joint limit penalty (provisional)."""
+
+
+def _widen_rear_limits(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg):
+    """Let the rear legs extend beyond the walking ranges of the kit and move the default pose off the limits.
+
+    With the kit's limits every policy keeps the rear thigh joints on their extension limit (the thigh vertical) all
+    the time and the rear calf joints on theirs for more than half of the time, so the rear legs do not push backward.
+    The limits are overwritten at startup, the USD files keep the kit's values.
+    """
+    for name, joints, key, value in (
+        ("rear_thigh_limits", "R[L,R]_thigh_joint", "upper_limit_distribution_params", _WIDE_REAR_THIGH_UPPER),
+        ("rear_calf_limits", "R[L,R]_calf_joint", "lower_limit_distribution_params", _WIDE_REAR_CALF_LOWER),
+    ):
+        setattr(
+            cfg.events,
+            name,
+            EventTerm(
+                func=base_mdp.randomize_joint_parameters,
+                mode="startup",
+                params={
+                    "asset_cfg": SceneEntityCfg("robot", joint_names=joints),
+                    key: (value, value),
+                    "operation": "abs",
+                },
+            ),
+        )
+    joint_pos = {**cfg.scene.robot.init_state.joint_pos, "F[L,R]_calf2_joint": _WIDE_FRONT_CALF2_POS}
+    cfg.scene.robot.init_state = replace(cfg.scene.robot.init_state, joint_pos=joint_pos)
+
+
+@configclass
+class UnitreeA1DogScaleRefWideRoughEnvCfg(UnitreeA1DogScaleRefRoughEnvCfg):
+    """Reference model with wider extension limits of the rear legs (:func:`_widen_rear_limits`)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _widen_rear_limits(self)
+
+
+@configclass
+class UnitreeA1DogScaleRefWideLimRoughEnvCfg(UnitreeA1DogScaleRefWideRoughEnvCfg):
+    """:class:`UnitreeA1DogScaleRefWideRoughEnvCfg` with a penalty on joints beyond their soft limits.
+
+    A joint resting on its limit carries the body without torque, which the torque penalties favor.
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        self.rewards.dof_pos_limits.weight = _LIMIT_PENALTY_WEIGHT
+
+
 @configclass
 class UnitreeA1DogScaleRefPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_dog_scale_ref"
@@ -192,3 +257,13 @@ class UnitreeA1DogScaleSStrongPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCf
 @configclass
 class UnitreeA1DogScaleRStrongPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_dog_scale_r_strong"
+
+
+@configclass
+class UnitreeA1DogScaleRefWidePPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_dog_scale_ref_wide"
+
+
+@configclass
+class UnitreeA1DogScaleRefWideLimPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_dog_scale_ref_wide_lim"
