@@ -104,7 +104,17 @@ for _model in (
     )
 
 # scaled dog models of the morph scaling kit (reference, S and real-size R)
-for _model in ("DogScaleRef", "DogScaleS", "DogScaleR", "DogScaleSStrong", "DogScaleRStrong", "DogScaleRefWide", "DogScaleRefWideLim"):
+for _model in (
+    "DogScaleRef",
+    "DogScaleS",
+    "DogScaleR",
+    "DogScaleSStrong",
+    "DogScaleRStrong",
+    "DogScaleRefWide",
+    "DogScaleRefWideLim",
+    "DogScaleRefMain",
+    "HorseScaleRefMain",
+):
     gym.register(
         id=f"IsaacContrib-Velocity-Rough-UnitreeA1{_model}",
         entry_point=f"{__name__}.sanitized_env:SanitizedManagerBasedRLEnv",

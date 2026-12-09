@@ -234,6 +234,64 @@ class UnitreeA1DogScaleRefWideLimRoughEnvCfg(UnitreeA1DogScaleRefWideRoughEnvCfg
         self.rewards.dof_pos_limits.weight = _LIMIT_PENALTY_WEIGHT
 
 
+_HORSE_USD_DIR = os.environ.get("ISAACLAB_HORSE_SCALE_USD_DIR", "/home/t-yajima/ダウンロード/horse_scale/usd")
+
+_MAIN_RANGE_MARGIN = math.radians(20.0)
+"""Angle by which both ends of the flexion joint ranges are widened in the main comparison [rad]."""
+_MAIN_LIMIT_PENALTY = True
+"""Whether the main comparison penalizes joints beyond their soft limits (weight :data:`_LIMIT_PENALTY_WEIGHT`)."""
+
+
+def _apply_range_rule(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, limit_penalty: bool = _MAIN_LIMIT_PENALTY):
+    """Range rule of the main comparison, the same for every species.
+
+    Both ends of the ranges of the flexion joints (thigh, calf and calf2) of the four legs are widened by
+    :data:`_MAIN_RANGE_MARGIN`. The hip abduction ranges and the default pose keep the kit's values. The limits are
+    overwritten at startup, the USD files keep the kit's values.
+    """
+    cfg.events.flexion_limits = EventTerm(
+        func=base_mdp.randomize_joint_parameters,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("robot", joint_names=[".*_thigh_joint", ".*_calf_joint", ".*_calf2_joint"]),
+            "lower_limit_distribution_params": (-_MAIN_RANGE_MARGIN, -_MAIN_RANGE_MARGIN),
+            "upper_limit_distribution_params": (_MAIN_RANGE_MARGIN, _MAIN_RANGE_MARGIN),
+            "operation": "add",
+        },
+    )
+    if limit_penalty:
+        cfg.rewards.dof_pos_limits.weight = _LIMIT_PENALTY_WEIGHT
+
+
+@configclass
+class UnitreeA1DogScaleRefMainRoughEnvCfg(UnitreeA1DogScaleRefRoughEnvCfg):
+    """Dog of the main comparison: the reference model with the range rule (:func:`_apply_range_rule`)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _apply_range_rule(self)
+
+
+@configclass
+class UnitreeA1HorseScaleRefMainRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughEnvCfg):
+    """Horse of the main comparison: the task and the actuators of :class:`UnitreeA1DogScaleRefMainRoughEnvCfg`
+    with the asset, the default pose and the spawn height of the horse reference model (``horse_ref``).
+
+    Unlike :class:`.scaled_horse_env_cfg.UnitreeA1HorseScaleRefRoughEnvCfg` the armature is that of the dog (0.01).
+    """
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        init_state = self.scene.robot.init_state
+        _set_dog(self, "dog_ref", _REF_MASS, _REF_LEG, _REF_EFFORT)
+        robot = self.scene.robot
+        robot.spawn = replace(robot.spawn, usd_path=f"{_HORSE_USD_DIR}/horse_ref/horse_ref/horse_ref_fixed.usda")
+        robot.init_state = init_state
+        _apply_range_rule(self)
+
+
 @configclass
 class UnitreeA1DogScaleRefPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_dog_scale_ref"
@@ -267,3 +325,13 @@ class UnitreeA1DogScaleRefWidePPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCf
 @configclass
 class UnitreeA1DogScaleRefWideLimPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_dog_scale_ref_wide_lim"
+
+
+@configclass
+class UnitreeA1DogScaleRefMainPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_dog_scale_ref_main"
+
+
+@configclass
+class UnitreeA1HorseScaleRefMainPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_ref_main"
