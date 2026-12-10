@@ -130,3 +130,18 @@ def hip_splay_l2(
     outward_excess = torch.clamp(-inward - outward_threshold, min=0.0)
     inward_excess = torch.clamp(inward - inward_threshold, min=0.0)
     return torch.sum(outward_scale * torch.square(outward_excess) + torch.square(inward_excess), dim=1)
+
+
+def feet_air_time_excess(
+    env: ManagerBasedRLEnv, sensor_cfg: SceneEntityCfg, threshold: float = 1.0, max_excess: float = 1.0
+) -> torch.Tensor:
+    """Penalize feet that stay in the air: the current air time of each foot beyond a threshold, summed over the feet.
+
+    Args:
+        sensor_cfg: The contact sensor with the feet as bodies.
+        threshold: Air time [s] that is not penalized.
+        max_excess: Upper bound of the excess of one foot [s].
+    """
+    contact_sensor: ContactSensor = env.scene.sensors[sensor_cfg.name]
+    air_time = contact_sensor.data.current_air_time.torch[:, sensor_cfg.body_ids]
+    return torch.clamp(air_time - threshold, min=0.0, max=max_excess).sum(dim=1)

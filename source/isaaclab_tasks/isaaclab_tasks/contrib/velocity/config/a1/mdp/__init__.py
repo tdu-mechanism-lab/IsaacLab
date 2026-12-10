@@ -7,6 +7,7 @@
 
 from .rewards import (
     calf2_joint_motion,
+    feet_air_time_excess,
     feet_clearance,
     feet_clearance_swing,
     hip_inward_l2,
@@ -17,6 +18,7 @@ from .terminations import physics_diverged
 
 __all__ = [
     "calf2_joint_motion",
+    "feet_air_time_excess",
     "feet_clearance",
     "feet_clearance_swing",
     "hip_inward_l2",

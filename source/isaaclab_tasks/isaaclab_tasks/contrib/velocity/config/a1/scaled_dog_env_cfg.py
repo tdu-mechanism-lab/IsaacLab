@@ -27,9 +27,11 @@ import os
 import isaaclab.envs.mdp as base_mdp
 from isaaclab.actuators import DCMotorCfg
 from isaaclab.managers import EventTermCfg as EventTerm
+from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass, replace
 
+from . import mdp
 from .legged_model_env_cfg import UnitreeA1HorseNoheadLimitsPPORunnerCfg, UnitreeA1HorseNoheadLimitsRoughEnvCfg
 from .scaled_horse_env_cfg import _scale_length_time, _scale_mass, _scale_rewards
 
@@ -292,6 +294,44 @@ class UnitreeA1HorseScaleRefMainRoughEnvCfg(UnitreeA1HorseNoheadLimitsRoughEnvCf
         _apply_range_rule(self)
 
 
+_AIR_EXCESS_WEIGHT = -1.0
+"""Weight of the penalty on feet that stay in the air (:func:`mdp.feet_air_time_excess`)."""
+
+
+def _add_air_penalty(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg):
+    """Penalize every foot by its current air time beyond 1 s (at most 1 s of excess per foot), the same for every
+    species. A policy that carries one leg all the time loses 1.0 per second."""
+    cfg.rewards.feet_air_excess = RewTerm(
+        func=mdp.feet_air_time_excess,
+        weight=_AIR_EXCESS_WEIGHT,
+        params={
+            "sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_foot"),
+            "threshold": 1.0,
+            "max_excess": 1.0,
+        },
+    )
+
+
+@configclass
+class UnitreeA1DogScaleRefMainAirRoughEnvCfg(UnitreeA1DogScaleRefMainRoughEnvCfg):
+    """Dog of the main comparison with the penalty on feet that stay in the air (:func:`_add_air_penalty`)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_air_penalty(self)
+
+
+@configclass
+class UnitreeA1HorseScaleRefMainAirRoughEnvCfg(UnitreeA1HorseScaleRefMainRoughEnvCfg):
+    """Horse of the main comparison with the penalty on feet that stay in the air (:func:`_add_air_penalty`)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_air_penalty(self)
+
+
 @configclass
 class UnitreeA1DogScaleRefPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_dog_scale_ref"
@@ -335,3 +375,13 @@ class UnitreeA1DogScaleRefMainPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCf
 @configclass
 class UnitreeA1HorseScaleRefMainPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_scale_ref_main"
+
+
+@configclass
+class UnitreeA1DogScaleRefMainAirPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_dog_scale_ref_main_air"
+
+
+@configclass
+class UnitreeA1HorseScaleRefMainAirPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_scale_ref_main_air"

@@ -114,6 +114,8 @@ for _model in (
     "DogScaleRefWideLim",
     "DogScaleRefMain",
     "HorseScaleRefMain",
+    "DogScaleRefMainAir",
+    "HorseScaleRefMainAir",
 ):
     gym.register(
         id=f"IsaacContrib-Velocity-Rough-UnitreeA1{_model}",
