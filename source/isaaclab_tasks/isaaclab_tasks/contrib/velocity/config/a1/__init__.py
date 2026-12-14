@@ -127,6 +127,23 @@ for _model in (
         },
     )
 
+# real-size dog and horse models with four torque conditions and two leg widths (real_4cond)
+for _model in (
+    f"{_species}Real{_torque}{_width}"
+    for _species in ("Dog", "Horse")
+    for _torque in ("RatioTq", "BodyRatioTq", "A1Tq", "BioTq")
+    for _width in ("AnatW", "A1W")
+):
+    gym.register(
+        id=f"IsaacContrib-Velocity-Rough-UnitreeA1{_model}",
+        entry_point=f"{__name__}.sanitized_env:SanitizedManagerBasedRLEnv",
+        disable_env_checker=True,
+        kwargs={
+            "env_cfg_entry_point": f"{__name__}.real_env_cfg:UnitreeA1{_model}RoughEnvCfg",
+            "rsl_rl_cfg_entry_point": f"{__name__}.real_env_cfg:UnitreeA1{_model}PPORunnerCfg",
+        },
+    )
+
 ##
 # Single-terrain environments, defined in eval_terrain_env_cfg.py (TERRAIN_SPECS).
 # Rewards etc. are inherited from UnitreeA1RoughEnvCfg.
