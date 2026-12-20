@@ -34,7 +34,11 @@ from isaaclab.actuators import DCMotorCfg
 from isaaclab.utils import configclass, replace
 
 from .legged_model_env_cfg import UnitreeA1HorseNoheadLimitsPPORunnerCfg, UnitreeA1HorseNoheadLimitsRoughEnvCfg
-from .scaled_dog_env_cfg import UnitreeA1DogScaleRefMainRoughEnvCfg, UnitreeA1HorseScaleRefMainRoughEnvCfg
+from .scaled_dog_env_cfg import (
+    UnitreeA1DogScaleRefMainRoughEnvCfg,
+    UnitreeA1HorseScaleRefMainRoughEnvCfg,
+    _add_air_penalty,
+)
 from .scaled_horse_env_cfg import _add_hip_splay, _scale_length_time, _scale_mass, _scale_rewards
 
 _USD_DIR = os.environ.get("ISAACLAB_REAL_4COND_USD_DIR", "/home/t-yajima/ダウンロード/real_4cond_2026-12-14/usd")
@@ -173,6 +177,27 @@ def _apply_real(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, species: str, torque
         for name in _PHYSX_LENGTHS:
             if hasattr(scene, name):
                 setattr(scene, name, getattr(scene, name) * lam)
+
+
+def _add_real_air_penalty(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, species: str, hip_splay: bool = True):
+    """Add the penalty on feet that stay in the air (:func:`_add_air_penalty`) to a real-size model.
+
+    The air time threshold and the bound of the excess [s] scale with the time factor ``sqrt(lam)``. The term has the
+    dimension of a time, so its weight is divided by ``lam``: a policy that carries one leg all the time loses 1.0 per
+    unit of the model's time, as in the main comparison.
+
+    Args:
+        hip_splay: Whether the hip splay penalty of the model is kept.
+    """
+    lam = _SIZE[species]["leg"] / _MAIN_LEG
+    tau = math.sqrt(lam)
+    _add_air_penalty(cfg)
+    term = cfg.rewards.feet_air_excess
+    term.params["threshold"] *= tau
+    term.params["max_excess"] *= tau
+    term.weight /= lam
+    if not hip_splay:
+        cfg.rewards.hip_splay = None
 
 
 @configclass
@@ -336,6 +361,50 @@ class UnitreeA1HorseRealBioTqA1WRoughEnvCfg(UnitreeA1HorseScaleRefMainRoughEnvCf
 
 
 @configclass
+class UnitreeA1DogRealRatioTqAnatWAirRoughEnvCfg(UnitreeA1DogRealRatioTqAnatWRoughEnvCfg):
+    """``Dog_Real_RatioTq_AnatW`` with the penalty on feet that stay in the air
+    (:func:`_add_real_air_penalty`)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_real_air_penalty(self, "Dog")
+
+
+@configclass
+class UnitreeA1DogRealRatioTqAnatWAirNoSplayRoughEnvCfg(UnitreeA1DogRealRatioTqAnatWRoughEnvCfg):
+    """``Dog_Real_RatioTq_AnatW`` with the penalty on feet that stay in the air and without the hip splay penalty
+    (:func:`_add_real_air_penalty`)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_real_air_penalty(self, "Dog", hip_splay=False)
+
+
+@configclass
+class UnitreeA1HorseRealRatioTqAnatWAirRoughEnvCfg(UnitreeA1HorseRealRatioTqAnatWRoughEnvCfg):
+    """``Horse_Real_RatioTq_AnatW`` with the penalty on feet that stay in the air
+    (:func:`_add_real_air_penalty`)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_real_air_penalty(self, "Horse")
+
+
+@configclass
+class UnitreeA1HorseRealRatioTqAnatWAirNoSplayRoughEnvCfg(UnitreeA1HorseRealRatioTqAnatWRoughEnvCfg):
+    """``Horse_Real_RatioTq_AnatW`` with the penalty on feet that stay in the air and without the hip splay penalty
+    (:func:`_add_real_air_penalty`)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_real_air_penalty(self, "Horse", hip_splay=False)
+
+
+@configclass
 class UnitreeA1DogRealRatioTqAnatWPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_dog_real_ratiotq_anatw"
 
@@ -413,3 +482,23 @@ class UnitreeA1HorseRealBioTqAnatWPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunn
 @configclass
 class UnitreeA1HorseRealBioTqA1WPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_real_biotq_a1w"
+
+
+@configclass
+class UnitreeA1DogRealRatioTqAnatWAirPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_dog_real_ratiotq_anatw_air"
+
+
+@configclass
+class UnitreeA1DogRealRatioTqAnatWAirNoSplayPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_dog_real_ratiotq_anatw_air_nosplay"
+
+
+@configclass
+class UnitreeA1HorseRealRatioTqAnatWAirPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_real_ratiotq_anatw_air"
+
+
+@configclass
+class UnitreeA1HorseRealRatioTqAnatWAirNoSplayPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_real_ratiotq_anatw_air_nosplay"
