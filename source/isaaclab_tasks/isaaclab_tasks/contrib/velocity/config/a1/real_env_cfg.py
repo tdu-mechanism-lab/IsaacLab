@@ -30,9 +30,13 @@ variable.
 import math
 import os
 
+import isaaclab.envs.mdp as base_mdp
 from isaaclab.actuators import DCMotorCfg
+from isaaclab.managers import RewardTermCfg as RewTerm
+from isaaclab.managers import SceneEntityCfg
 from isaaclab.utils import configclass, replace
 
+from . import mdp
 from .legged_model_env_cfg import UnitreeA1HorseNoheadLimitsPPORunnerCfg, UnitreeA1HorseNoheadLimitsRoughEnvCfg
 from .scaled_dog_env_cfg import (
     UnitreeA1DogScaleRefMainRoughEnvCfg,
@@ -198,6 +202,41 @@ def _add_real_air_penalty(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, species: s
     term.weight /= lam
     if not hip_splay:
         cfg.rewards.hip_splay = None
+
+
+_GRAVITY = 9.81
+"""Gravity [m/s^2] for the body weight of the models."""
+
+
+def _add_real_load_penalty(cfg: UnitreeA1HorseNoheadLimitsRoughEnvCfg, species: str, pose: bool = False):
+    """Add the penalty on feet that do not carry load (:func:`mdp.feet_unloaded_time`) to a real-size model.
+
+    A foot counts as loaded while its vertical force (bounded by 0.5 body weights and low-pass filtered) is at least
+    0.1 body weights. The time without load that is not penalized (0.5 s) and the time constant of the filter (0.25 s)
+    are those of a model with the time of the main comparison and scale with ``sqrt(lam)``; the term has the
+    dimension of a time, so its weight (-1.0 for the main comparison) is divided by ``lam``.
+
+    Args:
+        pose: Whether the joint positions are also pulled to the default ones (L1, all joints, weight -0.1 for a
+            model with the time of the main comparison, divided by ``sqrt(lam)`` as a dimensionless term).
+    """
+    size = _SIZE[species]
+    lam = size["leg"] / _MAIN_LEG
+    tau = math.sqrt(lam)
+    cfg.rewards.feet_unloaded = RewTerm(
+        func=mdp.feet_unloaded_time,
+        weight=-1.0 / lam,
+        params={
+            "sensor_cfg": SceneEntityCfg("contact_forces", body_names=".*_foot"),
+            "body_weight": size["mass"] * _GRAVITY,
+            "threshold": 0.5 * tau,
+            "time_constant": 0.25 * tau,
+            "min_load": 0.1,
+            "max_load": 0.5,
+        },
+    )
+    if pose:
+        cfg.rewards.joint_pose = RewTerm(func=base_mdp.joint_deviation_l1, weight=-0.1 / tau)
 
 
 @configclass
@@ -405,6 +444,52 @@ class UnitreeA1HorseRealRatioTqAnatWAirNoSplayRoughEnvCfg(UnitreeA1HorseRealRati
 
 
 @configclass
+class UnitreeA1DogRealRatioTqAnatWLoadRoughEnvCfg(UnitreeA1DogRealRatioTqAnatWRoughEnvCfg):
+    """``Dog_Real_RatioTq_AnatW`` with the penalty on feet that do not carry load
+    (:func:`_add_real_load_penalty`)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_real_load_penalty(self, "Dog")
+
+
+@configclass
+class UnitreeA1DogRealRatioTqAnatWLoadPoseRoughEnvCfg(UnitreeA1DogRealRatioTqAnatWRoughEnvCfg):
+    """``Dog_Real_RatioTq_AnatW`` with the penalty on feet that do not carry load and the pull to the
+    default joint positions
+    (:func:`_add_real_load_penalty`)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_real_load_penalty(self, "Dog", pose=True)
+
+
+@configclass
+class UnitreeA1HorseRealRatioTqAnatWLoadRoughEnvCfg(UnitreeA1HorseRealRatioTqAnatWRoughEnvCfg):
+    """``Horse_Real_RatioTq_AnatW`` with the penalty on feet that do not carry load
+    (:func:`_add_real_load_penalty`)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_real_load_penalty(self, "Horse")
+
+
+@configclass
+class UnitreeA1HorseRealRatioTqAnatWLoadPoseRoughEnvCfg(UnitreeA1HorseRealRatioTqAnatWRoughEnvCfg):
+    """``Horse_Real_RatioTq_AnatW`` with the penalty on feet that do not carry load and the pull to the
+    default joint positions
+    (:func:`_add_real_load_penalty`)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_real_load_penalty(self, "Horse", pose=True)
+
+
+@configclass
 class UnitreeA1DogRealRatioTqAnatWPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_dog_real_ratiotq_anatw"
 
@@ -502,3 +587,23 @@ class UnitreeA1HorseRealRatioTqAnatWAirPPORunnerCfg(UnitreeA1HorseNoheadLimitsPP
 @configclass
 class UnitreeA1HorseRealRatioTqAnatWAirNoSplayPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_real_ratiotq_anatw_air_nosplay"
+
+
+@configclass
+class UnitreeA1DogRealRatioTqAnatWLoadPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_dog_real_ratiotq_anatw_load"
+
+
+@configclass
+class UnitreeA1DogRealRatioTqAnatWLoadPosePPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_dog_real_ratiotq_anatw_load_pose"
+
+
+@configclass
+class UnitreeA1HorseRealRatioTqAnatWLoadPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_real_ratiotq_anatw_load"
+
+
+@configclass
+class UnitreeA1HorseRealRatioTqAnatWLoadPosePPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_real_ratiotq_anatw_load_pose"

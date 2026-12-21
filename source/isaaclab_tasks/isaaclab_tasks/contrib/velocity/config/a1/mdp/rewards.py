@@ -11,11 +11,12 @@ from typing import TYPE_CHECKING
 
 import torch
 
-from isaaclab.managers import SceneEntityCfg
+from isaaclab.managers import ManagerTermBase, SceneEntityCfg
 
 if TYPE_CHECKING:
     from isaaclab.assets import Articulation
     from isaaclab.envs import ManagerBasedRLEnv
+    from isaaclab.managers import RewardTermCfg
     from isaaclab.sensors import ContactSensor
 
 
@@ -145,3 +146,53 @@ def feet_air_time_excess(
     contact_sensor: ContactSensor = env.scene.sensors[sensor_cfg.name]
     air_time = contact_sensor.data.current_air_time.torch[:, sensor_cfg.body_ids]
     return torch.clamp(air_time - threshold, min=0.0, max=max_excess).sum(dim=1)
+
+
+class feet_unloaded_time(ManagerTermBase):
+    """Penalize feet that do not carry load: the time since a foot last carried load, beyond a threshold, summed over
+    the feet.
+
+    The load of a foot is its vertical contact force over the body weight, bounded and low-pass filtered, so that
+    neither a light touch nor a short impact counts as carrying load. Unlike :func:`feet_air_time_excess`, the excess
+    is not bounded: the penalty of a leg that is carried keeps growing until the leg is loaded again.
+    """
+
+    def __init__(self, cfg: RewardTermCfg, env: ManagerBasedRLEnv):
+        super().__init__(cfg, env)
+        sensor_cfg: SceneEntityCfg = cfg.params["sensor_cfg"]
+        shape = (env.num_envs, len(sensor_cfg.body_ids))
+        self._time = torch.zeros(shape, device=env.device)
+        self._load = torch.full(shape, cfg.params["min_load"], device=env.device)
+
+    def reset(self, env_ids: torch.Tensor | None = None):
+        if env_ids is None:
+            env_ids = slice(None)
+        self._time[env_ids] = 0.0
+        self._load[env_ids] = self.cfg.params["min_load"]
+
+    def __call__(
+        self,
+        env: ManagerBasedRLEnv,
+        sensor_cfg: SceneEntityCfg,
+        body_weight: float,
+        threshold: float,
+        time_constant: float,
+        min_load: float,
+        max_load: float,
+    ) -> torch.Tensor:
+        """Compute the penalty.
+
+        Args:
+            sensor_cfg: The contact sensor with the feet as bodies.
+            body_weight: Weight of the robot [N].
+            threshold: Time without load [s] that is not penalized.
+            time_constant: Time constant of the low-pass filter of the load [s].
+            min_load: Filtered load (in body weights) from which a foot counts as loaded.
+            max_load: Upper bound of the load of a foot (in body weights) before the filter.
+        """
+        contact_sensor: ContactSensor = env.scene.sensors[sensor_cfg.name]
+        force_z = contact_sensor.data.net_forces_w.torch[:, sensor_cfg.body_ids, 2]
+        load = torch.clamp(force_z / body_weight, min=0.0, max=max_load)
+        self._load += (env.step_dt / time_constant) * (load - self._load)
+        self._time = torch.where(self._load >= min_load, torch.zeros_like(self._time), self._time + env.step_dt)
+        return torch.clamp(self._time - threshold, min=0.0).sum(dim=1)

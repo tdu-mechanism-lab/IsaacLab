@@ -144,9 +144,12 @@ for _model in (
         },
     )
 
-# real-size models with the penalty on feet that stay in the air, with and without the hip splay penalty
+# real-size models with the penalty on feet that stay in the air (with and without the hip splay penalty) or on feet
+# that do not carry load (without and with the pull to the default joint positions)
 for _model in (
-    f"{_species}RealRatioTqAnatW{_variant}" for _species in ("Dog", "Horse") for _variant in ("Air", "AirNoSplay")
+    f"{_species}RealRatioTqAnatW{_variant}"
+    for _species in ("Dog", "Horse")
+    for _variant in ("Air", "AirNoSplay", "Load", "LoadPose")
 ):
     gym.register(
         id=f"IsaacContrib-Velocity-Rough-UnitreeA1{_model}",
