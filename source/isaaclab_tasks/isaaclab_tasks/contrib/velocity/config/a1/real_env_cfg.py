@@ -490,6 +490,28 @@ class UnitreeA1HorseRealRatioTqAnatWLoadPoseRoughEnvCfg(UnitreeA1HorseRealRatioT
 
 
 @configclass
+class UnitreeA1DogRealRatioTqA1WLoadPoseRoughEnvCfg(UnitreeA1DogRealRatioTqA1WRoughEnvCfg):
+    """``Dog_Real_RatioTq_A1W`` with the penalty on feet that do not carry load and the pull to the default joint
+    positions (:func:`_add_real_load_penalty`)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_real_load_penalty(self, "Dog", pose=True)
+
+
+@configclass
+class UnitreeA1HorseRealRatioTqA1WLoadPoseRoughEnvCfg(UnitreeA1HorseRealRatioTqA1WRoughEnvCfg):
+    """``Horse_Real_RatioTq_A1W`` with the penalty on feet that do not carry load and the pull to the default joint
+    positions (:func:`_add_real_load_penalty`)."""
+
+    def __post_init__(self):
+        super().__post_init__()
+
+        _add_real_load_penalty(self, "Horse", pose=True)
+
+
+@configclass
 class UnitreeA1DogRealRatioTqAnatWPPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_dog_real_ratiotq_anatw"
 
@@ -607,3 +629,13 @@ class UnitreeA1HorseRealRatioTqAnatWLoadPPORunnerCfg(UnitreeA1HorseNoheadLimitsP
 @configclass
 class UnitreeA1HorseRealRatioTqAnatWLoadPosePPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
     experiment_name = "unitree_a1_horse_real_ratiotq_anatw_load_pose"
+
+
+@configclass
+class UnitreeA1DogRealRatioTqA1WLoadPosePPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_dog_real_ratiotq_a1w_load_pose"
+
+
+@configclass
+class UnitreeA1HorseRealRatioTqA1WLoadPosePPORunnerCfg(UnitreeA1HorseNoheadLimitsPPORunnerCfg):
+    experiment_name = "unitree_a1_horse_real_ratiotq_a1w_load_pose"
